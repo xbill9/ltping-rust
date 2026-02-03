@@ -403,3 +403,45 @@ async fn main() -> Result<()> {
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_window_spec() {
+        assert_eq!(parse_window_spec("10s").unwrap(), Duration::from_secs(10));
+        assert_eq!(parse_window_spec("5m").unwrap(), Duration::from_secs(300));
+        assert_eq!(parse_window_spec("1h").unwrap(), Duration::from_secs(3600));
+        assert_eq!(parse_window_spec("120").unwrap(), Duration::from_secs(120));
+        assert!(parse_window_spec("invalid").is_err());
+    }
+
+    #[test]
+    fn test_stats_window() {
+        let duration = Duration::from_secs(10);
+        let mut window = StatsWindow::new(duration);
+        let now = Instant::now();
+
+        // Add some records
+        window.append(PingRecord {
+            timestamp: now,
+            rtt_ms: Some(10.0),
+        });
+        window.append(PingRecord {
+            timestamp: now,
+            rtt_ms: Some(20.0),
+        });
+
+        let stats = window.stats(now);
+        assert_eq!(stats.total, 2);
+        assert_eq!(stats.received, 2);
+        assert_eq!(stats.avg_rtt, Some(15.0));
+        assert_eq!(stats.min_rtt, Some(10.0));
+        assert_eq!(stats.max_rtt, Some(20.0));
+
+        // Test jitter (difference between 20 and 10 is 10)
+        // With 2 items, jitter is sum of diffs / (n-1) = 10 / 1 = 10
+        assert_eq!(stats.jitter, Some(10.0));
+    }
+}
