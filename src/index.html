@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LtPing Monitor</title>
+    <style>
+        body { font-family: sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; background: #f0f0f0; }
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        h1 { margin-top: 0; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { text-align: left; padding: 8px; border-bottom: 1px solid #ddd; }
+        th { background-color: #f8f8f8; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; }
+        input[type="text"], input[type="number"] { width: 100%; padding: 8px; box-sizing: border-box; }
+        button { background: #007bff; color: white; border: none; padding: 10px 15px; cursor: pointer; border-radius: 4px; }
+        button:hover { background: #0056b3; }
+        .loss-0 { color: green; }
+        .loss-low { color: orange; }
+        .loss-high { color: red; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>LtPing Monitor</h1>
+        <div id="target-display">Ping Target: Loading...</div>
+    </div>
+
+    <div class="card">
+        <h2>Statistics</h2>
+        <table id="stats-table">
+            <thead>
+                <tr>
+                    <th>Window</th>
+                    <th>Received / Total</th>
+                    <th>Loss %</th>
+                    <th>Avg RTT</th>
+                    <th>Jitter</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <div class="card">
+        <h2>Configuration</h2>
+        <div class="form-group">
+            <label>Target (Hostname/IP)</label>
+            <input type="text" id="cfg-target">
+        </div>
+        <div class="form-group">
+            <label>Interval (seconds)</label>
+            <input type="number" id="cfg-interval" step="0.1">
+        </div>
+        <div class="form-group">
+            <label>Timeout (seconds)</label>
+            <input type="number" id="cfg-timeout" step="0.1">
+        </div>
+        <button onclick="updateConfig()">Update Configuration</button>
+        <button id="btn-toggle" onclick="togglePing()" style="margin-left: 10px; background-color: #dc3545;">Pause</button>
+    </div>
+
+    <script>
+        let isRunning = true;
+
+        function fmtMs(val) {
+            if (val === null || val === undefined) return "---";
+            return val.toFixed(1) + " ms";
+        }
+
+        async function fetchStats() {
+            try {
+                const res = await fetch('/api/stats');
+                const data = await res.json();
+                
+                document.getElementById('target-display').innerText = 
+                    `Ping Target: ${data.config.target} (Interval: ${data.config.interval}s)`;
+                
+                isRunning = data.config.is_running;
+                const btn = document.getElementById('btn-toggle');
+                if (isRunning) {
+                    btn.innerText = "Pause";
+                    btn.style.backgroundColor = "#dc3545"; // Red
+                } else {
+                    btn.innerText = "Resume";
+                    btn.style.backgroundColor = "#28a745"; // Green
+                }
+
+                // Only populate form if not focused (to allow editing)
+                if (document.activeElement.tagName !== 'INPUT') {
+                    document.getElementById('cfg-target').value = data.config.target;
+                    document.getElementById('cfg-interval').value = data.config.interval;
+                    document.getElementById('cfg-timeout').value = data.config.timeout;
+                }
+
+                const tbody = document.querySelector('#stats-table tbody');
+                tbody.innerHTML = '';
+                
+                data.stats.forEach(s => {
+                    const row = document.createElement('tr');
+                    let lossClass = 'loss-0';
+                    if (s.loss_pct > 0) lossClass = 'loss-low';
+                    if (s.loss_pct > 10) lossClass = 'loss-high';
+
+                    row.innerHTML = `
+                        <td>${s.duration_sec}s</td>
+                        <td>${s.received} / ${s.total}</td>
+                        <td class="${lossClass}">${s.loss_pct.toFixed(1)}%</td>
+                        <td>${fmtMs(s.avg_rtt)}</td>
+                        <td>${fmtMs(s.jitter)}</td>
+                    `;
+                    tbody.appendChild(row);
+                });
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        async function updateConfig() {
+            const target = document.getElementById('cfg-target').value;
+            const interval = parseFloat(document.getElementById('cfg-interval').value);
+            const timeout = parseFloat(document.getElementById('cfg-timeout').value);
+
+            await fetch('/api/update', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ target, interval, timeout, is_running: isRunning })
+            });
+            fetchStats();
+        }
+
+        async function togglePing() {
+            const target = document.getElementById('cfg-target').value;
+            const interval = parseFloat(document.getElementById('cfg-interval').value);
+            const timeout = parseFloat(document.getElementById('cfg-timeout').value);
+            
+            await fetch('/api/update', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ target, interval, timeout, is_running: !isRunning })
+            });
+            // We wait for the next fetchStats to update the UI
+            fetchStats();
+        }
+
+        setInterval(fetchStats, 1000);
+        fetchStats();
+    </script>
+</body>
+</html>
