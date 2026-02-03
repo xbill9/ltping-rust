@@ -8,15 +8,17 @@ This document provides a developer-focused overview of the `ltping` project.
 
 ## Project Overview
 
-`ltping` is a CLI tool designed to monitor network latency and quality over long periods. It uses raw sockets to send ICMP Echo Requests and listens for Echo Replies, calculating statistics like jitter and packet loss over sliding time windows.
+`ltping` is a web-based tool designed to monitor network latency and quality over long periods. It uses raw sockets to send ICMP Echo Requests and listens for Echo Replies, calculating statistics like jitter and packet loss over sliding time windows. The results are served via a web dashboard.
 
 ### Key Technologies
 
 *   **Language:** [Rust](https://www.rust-lang.org/)
+*   **Web Server:** [axum](https://docs.rs/axum)
+*   **Async Runtime:** [tokio](https://docs.rs/tokio)
 *   **CLI Parsing:** [clap](https://docs.rs/clap)
-*   **Terminal UI:** [crossterm](https://docs.rs/crossterm) - used for cursor movement and colorization to create a dashboard effect.
 *   **Networking:** [socket2](https://docs.rs/socket2) - used for creating raw ICMP sockets.
-*   **Error Handling:** [anyhow](https://docs.rs/anyhow)
+*   **Serialization:** [serde](https://docs.rs/serde) & [serde_json](https://docs.rs/serde_json)
+*   **Logging:** [tracing](https://docs.rs/tracing)
 
 ## Getting Started
 
@@ -35,22 +37,22 @@ This document provides a developer-focused overview of the `ltping` project.
 2.  **Run (Testing):**
     Since raw sockets are privileged:
     ```bash
-    sudo ./target/debug/ltping google.com
-    ```
-    Or configure sysctl:
-    ```bash
     sudo sysctl -w net.ipv4.ping_group_range='0 2147483647'
     cargo run -- google.com
     ```
+    Then visit `http://localhost:8080`.
 
 ## Development Workflow
 
 ### Key Files
-*   `src/main.rs`: Contains the entire application logic.
-    *   `Args` struct: CLI argument definition.
-    *   `StatsWindow`: Logic for maintaining a sliding window of ping records.
-    *   `ping_once`: Handles sending one ICMP packet and waiting for a reply using `socket2`.
-    *   `main`: The main event loop (send -> record -> render -> sleep).
+*   `src/main.rs`: Contains the application logic.
+    *   `AppState`: Shared state (Config, Stats, Windows) protected by `RwLock`.
+    *   `pinger_task`: Background async task that runs the ping loop.
+    *   `ping_once`: Handles sending one ICMP packet and waiting for a reply using `socket2` (blocking, runs in `spawn_blocking`).
+    *   `index_handler`: Serves the embedded HTML.
+    *   `status_handler`: Returns JSON stats for the dashboard.
+    *   `update_handler`: Updates configuration dynamically.
+*   `src/index.html`: The frontend dashboard (embedded into the binary).
 
 ### Common Tasks
 
@@ -59,6 +61,7 @@ This document provides a developer-focused overview of the `ltping` project.
 *   **Formatting:** `cargo fmt`
 
 ### Notes for Gemini
-*   **Raw Sockets:** The `ping_once` function manually constructs ICMP packets (Type 8) and calculates checksums. When modifying this, ensure the checksum calculation remains correct.
-*   **Concurrency:** The app uses `ctrlc` to handle interrupts gracefully (`Arc<AtomicBool>`). The main loop is synchronous but uses non-blocking/timeout-based socket reads.
-*   **UI/UX:** The app repaints part of the screen using `crossterm`. It tracks the number of lines printed (`num_lines`) to clear them before the next update. Ensure any new output respects this refresh cycle to avoid visual glitches.
+*   **Concurrency:** The app is now fully async using `tokio`. The ping logic runs in a background task (`pinger_task`) while the web server handles requests.
+*   **Shared State:** State is shared via `Arc<RwLock<...>>`. Be careful with lock contention, although current usage is low-frequency.
+*   **Raw Sockets:** `ping_once` uses blocking socket operations, so it is wrapped in `tokio::task::spawn_blocking` to avoid blocking the async runtime.
+*   **Frontend:** The HTML is embedded via `include_str!`. Any changes to `src/index.html` require a rebuild of the Rust binary to take effect.

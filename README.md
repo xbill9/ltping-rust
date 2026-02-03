@@ -1,16 +1,18 @@
-# ltping - Long-term Ping Monitor
+# ltping - Long-term Ping Monitor (Web)
 
-`ltping` is a Rust-based command-line utility for monitoring network connectivity over extended periods. Unlike standard `ping`, it aggregates statistics over configurable sliding time windows (e.g., last 10 seconds, 1 minute, 1 hour), providing a real-time dashboard of network health.
+`ltping` is a Rust-based network monitoring tool that provides a real-time web dashboard for tracking connectivity over extended periods. Unlike standard `ping`, it aggregates statistics over configurable sliding time windows (e.g., last 10 seconds, 1 minute, 1 hour) and exposes them via a modern web interface.
 
 ## Features
 
-*   **Real-time Dashboard:** Updates a TUI-like display with current network status.
-*   **Sliding Windows:** Tracks statistics for multiple time intervals simultaneously (default: 10s, 30s, 60s).
+*   **Web Dashboard:** Real-time visualization of network health at `http://localhost:8080`.
+*   **Dynamic Configuration:** Change the target host, ping interval, and timeout directly from the browser without restarting.
+*   **Sliding Windows:** Tracks statistics for multiple time intervals simultaneously.
 *   **Detailed Metrics:**
     *   Packet Loss %
     *   RTT (Round Trip Time): Min, Max, Average
     *   Jitter estimation
-*   **Visual Feedback:** Color-coded output to quickly identify network degradation (high latency, jitter, or loss).
+*   **Control:** Pause and resume monitoring with a click.
+*   **JSON Logging:** Structured logs for easy parsing and integration.
 *   **Raw Sockets:** Uses ICMP echo requests directly (no external `ping` command dependency).
 
 ## Prerequisites
@@ -33,7 +35,7 @@ Because `ltping` uses raw ICMP sockets, it requires special permissions. You hav
 
 1.  **Run as root:**
     ```bash
-    sudo ./target/release/ltping google.com
+    sudo ./target/release/ltping
     ```
 
 2.  **Allow unprivileged ping (Recommended):**
@@ -43,30 +45,28 @@ Because `ltping` uses raw ICMP sockets, it requires special permissions. You hav
     ```
     *Note: This setting resets on reboot unless added to `/etc/sysctl.conf`.*
 
-### Basic Command
+### Running the Monitor
+
+Start the application (defaults to `0.0.0.0:8080`):
 
 ```bash
-# Ping a host with default settings
-cargo run --release -- google.com
+cargo run --release -- 8.8.8.8
 ```
 
-### Advanced Usage
+Open your browser and navigate to: **http://localhost:8080**
 
-```bash
-# Monitor 1.1.1.1 with windows for 10s, 1m, and 5m
-cargo run --release -- 1.1.1.1 -w 10s 1m 5m
+### CLI Options
 
-# Faster interval (0.5s) and shorter timeout (1s)
-cargo run --release -- 8.8.8.8 -i 0.5 -t 1.0
-```
+You can set the *initial* configuration via CLI arguments:
 
-### Options
-
-*   `TARGET`: Hostname or IP address to ping.
+*   `TARGET`: Initial hostname or IP address to ping (default: 8.8.8.8).
 *   `-w`, `--windows <WINDOWS>...`: Time windows to track (e.g., `10s`, `1m`, `1h`).
 *   `-i`, `--interval <SECONDS>`: Seconds between pings (default: 1.0).
 *   `-t`, `--timeout <SECONDS>`: Seconds to wait for a reply (default: 2.0).
-*   `--no-color`: Disable colored output.
+
+### Environment Variables
+
+*   `PORT`: Port to listen on (default: 8080).
 
 ## Development
 
